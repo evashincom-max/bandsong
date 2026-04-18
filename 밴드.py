@@ -2,7 +2,21 @@ import streamlit as st
 import pandas as pd
 import sqlite3
 
+import streamlit as st
+import pandas as pd
+import sqlite3
+
+st.set_page_config(
+    page_title="밴드 곡 추천 서비스",
+    page_icon="🎸",
+    layout="wide"
+)
+
+
+
 st.title("🎸 밴드 곡 추천 서비스")
+
+st.markdown("---")
 
 # -----------------------------
 # 👤 사용자
