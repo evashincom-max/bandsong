@@ -16,12 +16,10 @@ if not user_id:
 # -----------------------------
 def load_data(user_id):
     conn = sqlite3.connect("songs.db")
-
     query = """
     SELECT * FROM songs
     WHERE user_id = 'global' OR user_id = ?
     """
-
     df = pd.read_sql_query(query, conn, params=(user_id,))
     conn.close()
     return df
@@ -88,26 +86,19 @@ else:
             f"보컬:{row['vocal']} / 기타:{row['guitar']} / 드럼:{row['drum']} / 베이스:{row['bass']} / 건반:{row['keyboard']}"
         )
 
-        # 🎥 포지션별 영상
-        if row.get("youtube_vocal"):
-            st.write("🎤 보컬")
-            st.video(row["youtube_vocal"])
+        # 🎥 포지션별 영상 (에러 방지 버전)
+        video_cols = {
+            "youtube_vocal": "🎤 보컬",
+            "youtube_guitar": "🎸 기타",
+            "youtube_drum": "🥁 드럼",
+            "youtube_bass": "🎵 베이스",
+            "youtube_keyboard": "🎹 건반"
+        }
 
-        if row.get("youtube_guitar"):
-            st.write("🎸 기타")
-            st.video(row["youtube_guitar"])
-
-        if row.get("youtube_drum"):
-            st.write("🥁 드럼")
-            st.video(row["youtube_drum"])
-
-        if row.get("youtube_bass"):
-            st.write("🎵 베이스")
-            st.video(row["youtube_bass"])
-
-        if row.get("youtube_keyboard"):
-            st.write("🎹 건반")
-            st.video(row["youtube_keyboard"])
+        for col, label in video_cols.items():
+            if col in row and pd.notna(row[col]) and row[col] != "":
+                st.write(label)
+                st.video(row[col])
 
         st.markdown("---")
 
