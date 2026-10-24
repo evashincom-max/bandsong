@@ -28,7 +28,7 @@ st.title("🎸 밴드 곡 추천 서비스")
 st.markdown("---")
 
 # -----------------------------
-# 👤 사용자
+# 사용자
 # -----------------------------
 user_id = st.sidebar.text_input(
     "👤 사용자 이름",
@@ -39,38 +39,43 @@ if not user_id:
     user_id = "guest"
 
 # -----------------------------
-# DB 불러오기
+# 데이터베이스 불러오기
 # -----------------------------
-def load_data(user_id):
+def load_data():
     try:
-        # 전체 공개 곡 불러오기
-        global_response = (
-            supabase.table("songs")
-            .select("*")
-            .eq("user_id", "global")
-            .execute()
-        )
+        all_data = []
+        start = 0
+        page_size = 1000
 
-        # 사용자 곡 불러오기
-        if user_id == "global":
-            data = global_response.data
-        else:
-            user_response = (
+        while True:
+            response = (
                 supabase.table("songs")
                 .select("*")
-                .eq("user_id", user_id)
+                .order("id")
+                .range(start, start + page_size - 1)
                 .execute()
             )
 
-            data = global_response.data + user_response.data
+            batch = response.data or []
+            all_data.extend(batch)
 
-        return pd.DataFrame(data)
+            if len(batch) < page_size:
+                break
+
+            start += page_size
+
+        return pd.DataFrame(all_data)
 
     except Exception as e:
         st.error(f"데이터 불러오기 오류: {e}")
         return pd.DataFrame()
 
-df = load_data(user_id)
+df = load_data()
+
+# -----------------------------
+# 데이터 확인
+# -----------------------------
+st.sidebar.write(f"📊 등록된 곡: {len(df)}곡")
 
 # -----------------------------
 # 난이도 계산
@@ -106,13 +111,21 @@ def calc_total(row):
         return "어려움"
 
 if not df.empty:
+    required_columns = [
+        "title", "artist", "user_id"
+    ] + positions
+
+    for col in required_columns:
+        if col not in df.columns:
+            df[col] = None
+
     df["전체난이도"] = df.apply(
         calc_total,
         axis=1
     )
 
 # -----------------------------
-# 🔍 필터
+# 필터
 # -----------------------------
 st.sidebar.header("🔍 필터")
 
@@ -134,41 +147,55 @@ if not filtered_df.empty and difficulty != "전체":
     ]
 
 # -----------------------------
-# 🎶 추천 곡 출력
+# 추천 곡 출력
 # -----------------------------
 st.subheader("🎶 추천 곡")
 
 if filtered_df.empty:
-    st.warning("조건에 맞는 곡이 없음 😢")
+    st.warning("조건에 맞는 곡이 없습니다.")
+
+    if df.empty:
+        st.info(
+            "Supabase에서 조회된 곡이 없습니다. "
+            "RLS 정책과 프로젝트 연결 정보를 확인해주세요."
+        )
 
 else:
+    st.write(f"총 {len(filtered_df)}곡")
+
     for _, row in filtered_df.iterrows():
 
-        st.write(
-            f"**{row['title']} - {row['artist']}**"
-        )
+        with st.container(border=True):
 
-        if row["user_id"] != "global":
-            st.caption(
-                f"👤 {row['user_id']}의 곡"
+            st.subheader(
+                f"{row['title']} - {row['artist']}"
             )
 
-        st.write(
-            f"전체 난이도: {row['전체난이도']}"
-        )
+            if (
+                pd.notna(row["user_id"])
+                and row["user_id"] != "global"
+            ):
+                st.caption(
+                    f"👤 {row['user_id']}의 곡"
+                )
 
-        st.write(
-            f"보컬: {row['vocal']} / "
-            f"기타: {row['guitar']} / "
-            f"드럼: {row['drum']} / "
-            f"베이스: {row['bass']} / "
-            f"건반: {row['keyboard']}"
-        )
+            st.write(
+                f"전체 난이도: {row['전체난이도']}"
+            )
 
-        st.markdown("---")
+            st.write(
+                f"🎤 보컬: {row['vocal']} | "
+                f"🎸 기타: {row['guitar']}"
+            )
+
+            st.write(
+                f"🥁 드럼: {row['drum']} | "
+                f"🎵 베이스: {row['bass']} | "
+                f"🎹 건반: {row['keyboard']}"
+            )
 
 # -----------------------------
-# 🎸 세트리스트 자동 생성
+# 세트리스트 자동 생성
 # -----------------------------
 st.subheader("🎸 세트리스트 자동 생성")
 
@@ -209,10 +236,7 @@ if st.button("세트리스트 만들기"):
                 hard.sample(1).to_dict("records")
             )
 
-        if not setlist:
-            st.warning("세트리스트를 만들 수 없습니다.")
-
-        else:
+        if setlist:
             st.success("세트리스트 생성 완료!")
 
             for i, song in enumerate(setlist):
@@ -221,9 +245,11 @@ if st.button("세트리스트 만들기"):
                     f"{song['title']} - "
                     f"{song['artist']}"
                 )
+        else:
+            st.warning("선택할 곡이 없습니다.")
 
 # -----------------------------
-# 🎯 곡 추가 Dialog
+# 곡 추가 Dialog
 # -----------------------------
 @st.dialog("➕ 내 곡 추가")
 def add_song_dialog():
@@ -235,29 +261,28 @@ def add_song_dialog():
 
         st.markdown("### 🎸 포지션별 난이도")
 
+        options = [
+            "쉬움", "중간", "어려움", "없음"
+        ]
+
         vocal = st.selectbox(
-            "보컬 난이도",
-            ["쉬움", "중간", "어려움", "없음"]
+            "보컬 난이도", options
         )
 
         guitar = st.selectbox(
-            "기타 난이도",
-            ["쉬움", "중간", "어려움", "없음"]
+            "기타 난이도", options
         )
 
         drum = st.selectbox(
-            "드럼 난이도",
-            ["쉬움", "중간", "어려움", "없음"]
+            "드럼 난이도", options
         )
 
         bass = st.selectbox(
-            "베이스 난이도",
-            ["쉬움", "중간", "어려움", "없음"]
+            "베이스 난이도", options
         )
 
         keyboard = st.selectbox(
-            "건반 난이도",
-            ["쉬움", "중간", "어려움", "없음"]
+            "건반 난이도", options
         )
 
         submitted = st.form_submit_button(
@@ -296,7 +321,7 @@ def add_song_dialog():
             )
 
 # -----------------------------
-# ➕ 곡 추가 버튼
+# 곡 추가 버튼
 # -----------------------------
 if st.sidebar.button("➕ 곡 추가"):
     add_song_dialog()
